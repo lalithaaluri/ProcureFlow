@@ -48,6 +48,7 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
+  const [editingId, setEditingId] = useState<number | null>(null)
 
   const isAdmin = currentUser?.roles.includes('Admin') ?? false
 
@@ -57,7 +58,7 @@ function App() {
   const canApprove =
     isAdmin || (currentUser?.roles.includes('Manager') ?? false)
 
-  function canSubmit(request: PurchaseRequest) {
+  function canManageDraft(request: PurchaseRequest) {
     return (
       request.status === 'Draft' &&
       canCreate &&
@@ -72,6 +73,7 @@ function App() {
     setPassword('')
     setTitle('')
     setAmount('')
+    setEditingId(null)
   }
 
   async function loadRequests(accessToken: string) {
@@ -175,7 +177,26 @@ function App() {
     }
   }
 
-  async function createRequest(event: FormEvent<HTMLFormElement>) {
+  function editDraft(request: PurchaseRequest) {
+    if (busy || !canManageDraft(request)) return
+
+    setEditingId(request.id)
+    setTitle(request.title)
+    setAmount(String(request.totalAmount))
+    setError('')
+    setSuccess('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function cancelEdit() {
+    setEditingId(null)
+    setTitle('')
+    setAmount('')
+    setError('')
+    setSuccess('')
+  }
+
+  async function saveRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!token || busy || !canCreate) return
 
@@ -199,58 +220,95 @@ function App() {
       return
     }
 
+    const requestId = editingId
+
     setBusy(true)
 
     try {
-      const response = await fetch('/api/purchase-requests', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
+      const response = await fetch(
+        requestId === null
+          ? '/api/purchase-requests'
+          : `/api/purchase-requests/${requestId}`,
+        {
+          method: requestId === null ? 'POST' : 'PUT',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            title: trimmedTitle,
+            totalAmount,
+            currency: 'NZD',
+          }),
         },
-        body: JSON.stringify({
-          title: trimmedTitle,
-          totalAmount,
-          currency: 'NZD',
-        }),
-      })
+      )
 
       if (!response.ok) {
         if (response.status === 401) clearSession()
+
+        if (response.status === 404) {
+          throw new Error(
+            'Request not found, or you do not have permission to edit it.',
+          )
+        }
+
         throw new Error(await responseError(response))
       }
 
-      const created: PurchaseRequest = await response.json()
+      const saved: PurchaseRequest = await response.json()
 
-      setRequests((current) => [created, ...current])
+      setRequests((current) =>
+        requestId === null
+          ? [saved, ...current]
+          : current.map((request) =>
+              request.id === saved.id ? saved : request,
+            ),
+      )
+
+      setSuccess(
+        requestId === null
+          ? `Purchase request #${saved.id} created as a draft.`
+          : `Purchase request #${saved.id} updated.`,
+      )
+
+      setEditingId(null)
       setTitle('')
       setAmount('')
-      setSuccess(`Purchase request #${created.id} created as a draft.`)
     } catch (exception) {
       setError(
         exception instanceof Error
           ? exception.message
-          : 'Unable to create the purchase request.',
+          : 'Unable to save the purchase request.',
       )
     } finally {
       setBusy(false)
     }
   }
 
-  async function submitRequest(id: number) {
-    if (!token || busy) return
+  async function submitRequest(request: PurchaseRequest) {
+    if (
+      !token ||
+      busy ||
+      editingId !== null ||
+      !canManageDraft(request)
+    ) {
+      return
+    }
 
     setError('')
     setSuccess('')
     setBusy(true)
 
     try {
-      const response = await fetch(`/api/purchase-requests/${id}/submit`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        `/api/purchase-requests/${request.id}/submit`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         },
-      })
+      )
 
       if (!response.ok) {
         if (response.status === 401) clearSession()
@@ -267,8 +325,8 @@ function App() {
       const updated: PurchaseRequest = await response.json()
 
       setRequests((current) =>
-        current.map((request) =>
-          request.id === updated.id ? updated : request,
+        current.map((item) =>
+          item.id === updated.id ? updated : item,
         ),
       )
 
@@ -288,7 +346,7 @@ function App() {
     id: number,
     action: 'approve' | 'reject',
   ) {
-    if (!token || busy || !canApprove) return
+    if (!token || busy || !canApprove || editingId !== null) return
 
     setError('')
     setSuccess('')
@@ -423,13 +481,23 @@ function App() {
           <>
             {canCreate && (
               <section className="requests-card create-card">
-                <span className="eyebrow">NEW REQUEST</span>
-                <h2>Create purchase request</h2>
+                <span className="eyebrow">
+                  {editingId === null ? 'NEW REQUEST' : 'EDIT DRAFT'}
+                </span>
+
+                <h2>
+                  {editingId === null
+                    ? 'Create purchase request'
+                    : `Edit purchase request #${editingId}`}
+                </h2>
+
                 <p className="muted">
-                  Save a draft before submitting it for approval.
+                  {editingId === null
+                    ? 'Save a draft before submitting it for approval.'
+                    : 'Update your draft before submitting it for approval.'}
                 </p>
 
-                <form onSubmit={createRequest}>
+                <form onSubmit={saveRequest}>
                   <label htmlFor="request-title">Title</label>
                   <input
                     id="request-title"
@@ -478,9 +546,26 @@ function App() {
                     </div>
                   </div>
 
-                  <button type="submit" disabled={busy}>
-                    {busy ? 'Please wait…' : 'Create draft'}
-                  </button>
+                  <div className="request-actions">
+                    <button type="submit" disabled={busy}>
+                      {busy
+                        ? 'Please wait…'
+                        : editingId === null
+                          ? 'Create draft'
+                          : 'Save changes'}
+                    </button>
+
+                    {editingId !== null && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={cancelEdit}
+                        disabled={busy}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </form>
               </section>
             )}
@@ -530,6 +615,7 @@ function App() {
                         <tr key={request.id}>
                           <td>#{request.id}</td>
                           <td>{request.title}</td>
+
                           <td>
                             {request.currency}{' '}
                             {request.totalAmount.toLocaleString(
@@ -551,17 +637,26 @@ function App() {
 
                           <td>
                             <div className="request-actions">
-                              {canSubmit(request) && (
-                                <button
-                                  type="button"
-                                  className="secondary"
-                                  onClick={() =>
-                                    submitRequest(request.id)
-                                  }
-                                  disabled={busy}
-                                >
-                                  Submit for approval
-                                </button>
+                              {canManageDraft(request) && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="secondary"
+                                    onClick={() => editDraft(request)}
+                                    disabled={busy || editingId !== null}
+                                  >
+                                    Edit
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="secondary"
+                                    onClick={() => submitRequest(request)}
+                                    disabled={busy || editingId !== null}
+                                  >
+                                    Submit for approval
+                                  </button>
+                                </>
                               )}
 
                               {request.status === 'Submitted' &&
@@ -575,7 +670,9 @@ function App() {
                                           'approve',
                                         )
                                       }
-                                      disabled={busy}
+                                      disabled={
+                                        busy || editingId !== null
+                                      }
                                     >
                                       Approve
                                     </button>
@@ -589,7 +686,9 @@ function App() {
                                           'reject',
                                         )
                                       }
-                                      disabled={busy}
+                                      disabled={
+                                        busy || editingId !== null
+                                      }
                                     >
                                       Reject
                                     </button>
