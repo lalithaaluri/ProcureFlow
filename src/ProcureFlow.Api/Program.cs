@@ -50,3 +50,6 @@ app.MapGroup("/api/auth")
 app.MapControllers();
 
 app.Run();
+public partial class Program
+{
+}
