@@ -227,3 +227,6 @@ input[readonly] {
   flex-wrap: wrap;
   gap: 8px;
 }
+.page-navigation {
+  margin-bottom: 24px;
+}

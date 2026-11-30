@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import Suppliers from './Suppliers'
 import './App.css'
 
 type PurchaseRequest = {
@@ -49,6 +50,7 @@ function App() {
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [page, setPage] = useState<'requests' | 'suppliers'>('requests')
 
   const isAdmin = currentUser?.roles.includes('Admin') ?? false
 
@@ -57,6 +59,9 @@ function App() {
 
   const canApprove =
     isAdmin || (currentUser?.roles.includes('Manager') ?? false)
+
+  const canManageSuppliers =
+    isAdmin || (currentUser?.roles.includes('Procurement') ?? false)
 
   function canManageDraft(request: PurchaseRequest) {
     return (
@@ -74,6 +79,7 @@ function App() {
     setTitle('')
     setAmount('')
     setEditingId(null)
+    setPage('requests')
   }
 
   async function loadRequests(accessToken: string) {
@@ -221,7 +227,6 @@ function App() {
     }
 
     const requestId = editingId
-
     setBusy(true)
 
     try {
@@ -392,6 +397,12 @@ function App() {
     }
   }
 
+  function changePage(nextPage: 'requests' | 'suppliers') {
+    setPage(nextPage)
+    setError('')
+    setSuccess('')
+  }
+
   function signOut() {
     clearSession()
     setError('')
@@ -429,6 +440,33 @@ function App() {
       </header>
 
       <main>
+        {token && (
+          <nav
+            className="request-actions page-navigation"
+            aria-label="Main navigation"
+          >
+            <button
+              type="button"
+              className={page === 'requests' ? '' : 'secondary'}
+              onClick={() => changePage('requests')}
+              disabled={busy || editingId !== null}
+              aria-pressed={page === 'requests'}
+            >
+              Purchase requests
+            </button>
+
+            <button
+              type="button"
+              className={page === 'suppliers' ? '' : 'secondary'}
+              onClick={() => changePage('suppliers')}
+              disabled={busy || editingId !== null}
+              aria-pressed={page === 'suppliers'}
+            >
+              Suppliers
+            </button>
+          </nav>
+        )}
+
         {error && (
           <div className="error-message" role="alert">
             {error}
@@ -477,6 +515,15 @@ function App() {
               </button>
             </form>
           </section>
+        ) : page === 'suppliers' ? (
+          <Suppliers
+            token={token}
+            canManage={canManageSuppliers}
+            onSessionExpired={() => {
+              clearSession()
+              setError('Your session has expired. Please sign in again.')
+            }}
+          />
         ) : (
           <>
             {canCreate && (
