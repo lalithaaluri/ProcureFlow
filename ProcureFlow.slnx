@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/ProcureFlow.Api/ProcureFlow.Api.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ProcureFlow.Api.Tests/ProcureFlow.Api.Tests.csproj" />
+  </Folder>
 </Solution>
