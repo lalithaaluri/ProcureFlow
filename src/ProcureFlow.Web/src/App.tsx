@@ -8,13 +8,23 @@ type PurchaseRequest = {
   totalAmount: number
   currency: string
   status: string
+  createdByUserId: string | null
+}
+
+type CurrentUser = {
+  id: string
+  email: string | null
+  roles: string[]
 }
 
 async function responseError(response: Response): Promise<string> {
   const body = await response.json().catch(() => null)
 
   if (body?.message) return body.message
-  if (body?.errors) return Object.values(body.errors).flat().join(' ')
+
+  if (body?.errors) {
+    return Object.values(body.errors).flat().join(' ')
+  }
 
   if (response.status === 401) {
     return 'Your session has expired. Please sign in again.'
@@ -31,16 +41,33 @@ function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [token, setToken] = useState<string | null>(null)
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
   const [requests, setRequests] = useState<PurchaseRequest[]>([])
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [busy, setBusy] = useState(false)
-
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
 
+  const isAdmin = currentUser?.roles.includes('Admin') ?? false
+
+  const canCreate =
+    isAdmin || (currentUser?.roles.includes('Employee') ?? false)
+
+  const canApprove =
+    isAdmin || (currentUser?.roles.includes('Manager') ?? false)
+
+  function canSubmit(request: PurchaseRequest) {
+    return (
+      request.status === 'Draft' &&
+      canCreate &&
+      (isAdmin || request.createdByUserId === currentUser?.id)
+    )
+  }
+
   function clearSession() {
     setToken(null)
+    setCurrentUser(null)
     setRequests([])
     setPassword('')
     setTitle('')
@@ -49,7 +76,9 @@ function App() {
 
   async function loadRequests(accessToken: string) {
     const response = await fetch('/api/purchase-requests', {
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
     })
 
     if (!response.ok) {
@@ -61,8 +90,26 @@ function App() {
     setRequests(data)
   }
 
+  async function loadCurrentUser(accessToken: string) {
+    const response = await fetch('/api/me', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    })
+
+    if (!response.ok) {
+      clearSession()
+      throw new Error(await responseError(response))
+    }
+
+    const user: CurrentUser = await response.json()
+    setCurrentUser(user)
+  }
+
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
+
     setError('')
     setSuccess('')
     setBusy(true)
@@ -70,7 +117,9 @@ function App() {
     try {
       const response = await fetch('/api/auth/login?useCookies=false', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           email: email.trim(),
           password,
@@ -91,6 +140,7 @@ function App() {
         throw new Error('The server did not return an access token.')
       }
 
+      await loadCurrentUser(data.accessToken)
       setToken(data.accessToken)
       setPassword('')
       await loadRequests(data.accessToken)
@@ -106,7 +156,7 @@ function App() {
   }
 
   async function refreshRequests() {
-    if (!token) return
+    if (!token || busy) return
 
     setBusy(true)
     setError('')
@@ -127,7 +177,7 @@ function App() {
 
   async function createRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!token || busy) return
+    if (!token || busy || !canCreate) return
 
     setError('')
     setSuccess('')
@@ -186,52 +236,103 @@ function App() {
       setBusy(false)
     }
   }
+
   async function submitRequest(id: number) {
-  if (!token || busy) return
+    if (!token || busy) return
 
-  setError('')
-  setSuccess('')
-  setBusy(true)
+    setError('')
+    setSuccess('')
+    setBusy(true)
 
-  try {
-    const response = await fetch(`/api/purchase-requests/${id}/submit`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
+    try {
+      const response = await fetch(`/api/purchase-requests/${id}/submit`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
 
-    if (!response.ok) {
-      if (response.status === 401) clearSession()
+      if (!response.ok) {
+        if (response.status === 401) clearSession()
 
-      if (response.status === 404) {
-        throw new Error(
-          'Request not found, or you do not have permission to submit it.',
-        )
+        if (response.status === 404) {
+          throw new Error(
+            'Request not found, or you do not have permission to submit it.',
+          )
+        }
+
+        throw new Error(await responseError(response))
       }
 
-      throw new Error(await responseError(response))
+      const updated: PurchaseRequest = await response.json()
+
+      setRequests((current) =>
+        current.map((request) =>
+          request.id === updated.id ? updated : request,
+        ),
+      )
+
+      setSuccess(`Purchase request #${updated.id} submitted for approval.`)
+    } catch (exception) {
+      setError(
+        exception instanceof Error
+          ? exception.message
+          : 'Unable to submit the purchase request.',
+      )
+    } finally {
+      setBusy(false)
     }
-
-    const updated: PurchaseRequest = await response.json()
-
-    setRequests((current) =>
-      current.map((request) =>
-        request.id === updated.id ? updated : request,
-      ),
-    )
-
-    setSuccess(`Purchase request #${updated.id} submitted for approval.`)
-  } catch (exception) {
-    setError(
-      exception instanceof Error
-        ? exception.message
-        : 'Unable to submit the purchase request.',
-    )
-  } finally {
-    setBusy(false)
   }
-}
+
+  async function reviewRequest(
+    id: number,
+    action: 'approve' | 'reject',
+  ) {
+    if (!token || busy || !canApprove) return
+
+    setError('')
+    setSuccess('')
+    setBusy(true)
+
+    try {
+      const response = await fetch(
+        `/api/purchase-requests/${id}/${action}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      )
+
+      if (!response.ok) {
+        if (response.status === 401) clearSession()
+        throw new Error(await responseError(response))
+      }
+
+      const updated: PurchaseRequest = await response.json()
+
+      setRequests((current) =>
+        current.map((request) =>
+          request.id === updated.id ? updated : request,
+        ),
+      )
+
+      setSuccess(
+        `Purchase request #${updated.id} ${
+          action === 'approve' ? 'approved' : 'rejected'
+        }.`,
+      )
+    } catch (exception) {
+      setError(
+        exception instanceof Error
+          ? exception.message
+          : 'Unable to update the purchase request.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function signOut() {
     clearSession()
@@ -245,6 +346,16 @@ function App() {
         <div>
           <span className="brand">ProcureFlow</span>
           <p>Purchase requests and approvals</p>
+
+          {currentUser && (
+            <p className="muted">
+              {currentUser.email ?? email}
+              {' · '}
+              {currentUser.roles.length > 0
+                ? currentUser.roles.join(', ')
+                : 'No role assigned'}
+            </p>
+          )}
         </div>
 
         {token && (
@@ -276,7 +387,9 @@ function App() {
           <section className="login-card">
             <span className="eyebrow">WELCOME BACK</span>
             <h1>Sign in to ProcureFlow</h1>
-            <p className="muted">Use your registered account to continue.</p>
+            <p className="muted">
+              Use your registered account to continue.
+            </p>
 
             <form onSubmit={signIn}>
               <label htmlFor="email">Email</label>
@@ -308,61 +421,69 @@ function App() {
           </section>
         ) : (
           <>
-            <section className="requests-card create-card">
-              <span className="eyebrow">NEW REQUEST</span>
-              <h2>Create purchase request</h2>
-              <p className="muted">
-                Save a draft before submitting it for approval.
-              </p>
+            {canCreate && (
+              <section className="requests-card create-card">
+                <span className="eyebrow">NEW REQUEST</span>
+                <h2>Create purchase request</h2>
+                <p className="muted">
+                  Save a draft before submitting it for approval.
+                </p>
 
-              <form onSubmit={createRequest}>
-                <label htmlFor="request-title">Title</label>
-                <input
-                  id="request-title"
-                  type="text"
-                  placeholder="For example, office monitors"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  minLength={3}
-                  maxLength={200}
-                  required
-                  disabled={busy}
-                />
+                <form onSubmit={createRequest}>
+                  <label htmlFor="request-title">Title</label>
+                  <input
+                    id="request-title"
+                    type="text"
+                    placeholder="For example, office monitors"
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    minLength={3}
+                    maxLength={200}
+                    required
+                    disabled={busy}
+                  />
 
-                <div className="request-fields">
-                  <div>
-                    <label htmlFor="request-amount">Total amount</label>
-                    <input
-                      id="request-amount"
-                      type="number"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value)}
-                      min="0.01"
-                      max="10000000"
-                      step="0.01"
-                      required
-                      disabled={busy}
-                    />
+                  <div className="request-fields">
+                    <div>
+                      <label htmlFor="request-amount">
+                        Total amount
+                      </label>
+                      <input
+                        id="request-amount"
+                        type="number"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={amount}
+                        onChange={(event) =>
+                          setAmount(event.target.value)
+                        }
+                        min="0.01"
+                        max="10000000"
+                        step="0.01"
+                        required
+                        disabled={busy}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="request-currency">
+                        Currency
+                      </label>
+                      <input
+                        id="request-currency"
+                        type="text"
+                        value="NZD"
+                        readOnly
+                      />
+                    </div>
                   </div>
 
-                  <div>
-                    <label htmlFor="request-currency">Currency</label>
-                    <input
-                      id="request-currency"
-                      type="text"
-                      value="NZD"
-                      readOnly
-                    />
-                  </div>
-                </div>
-
-                <button type="submit" disabled={busy}>
-                  {busy ? 'Please wait…' : 'Create draft'}
-                </button>
-              </form>
-            </section>
+                  <button type="submit" disabled={busy}>
+                    {busy ? 'Please wait…' : 'Create draft'}
+                  </button>
+                </form>
+              </section>
+            )}
 
             <section className="requests-card" aria-busy={busy}>
               <div className="section-heading">
@@ -386,7 +507,11 @@ function App() {
               </div>
 
               {requests.length === 0 ? (
-                <p>{busy ? 'Loading requests…' : 'No requests to display.'}</p>
+                <p>
+                  {busy
+                    ? 'Loading requests…'
+                    : 'No requests to display.'}
+                </p>
               ) : (
                 <div className="table-scroll">
                   <table>
@@ -399,6 +524,7 @@ function App() {
                         <th>Actions</th>
                       </tr>
                     </thead>
+
                     <tbody>
                       {requests.map((request) => (
                         <tr key={request.id}>
@@ -406,28 +532,71 @@ function App() {
                           <td>{request.title}</td>
                           <td>
                             {request.currency}{' '}
-                            {request.totalAmount.toLocaleString('en-NZ', {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
+                            {request.totalAmount.toLocaleString(
+                              'en-NZ',
+                              {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              },
+                            )}
                           </td>
+
                           <td>
-                            <span className={`status status-${request.status}`}>
+                            <span
+                              className={`status status-${request.status}`}
+                            >
                               {request.status}
                             </span>
                           </td>
+
                           <td>
-  {request.status === 'Draft' && (
-    <button
-      type="button"
-      className="secondary"
-      onClick={() => submitRequest(request.id)}
-      disabled={busy}
-    >
-      Submit for approval
-    </button>
-  )}
-</td>
+                            <div className="request-actions">
+                              {canSubmit(request) && (
+                                <button
+                                  type="button"
+                                  className="secondary"
+                                  onClick={() =>
+                                    submitRequest(request.id)
+                                  }
+                                  disabled={busy}
+                                >
+                                  Submit for approval
+                                </button>
+                              )}
+
+                              {request.status === 'Submitted' &&
+                                canApprove && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        reviewRequest(
+                                          request.id,
+                                          'approve',
+                                        )
+                                      }
+                                      disabled={busy}
+                                    >
+                                      Approve
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      onClick={() =>
+                                        reviewRequest(
+                                          request.id,
+                                          'reject',
+                                        )
+                                      }
+                                      disabled={busy}
+                                    >
+                                      Reject
+                                    </button>
+                                  </>
+                                )}
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
