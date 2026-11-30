@@ -69,7 +69,8 @@ label {
   font-weight: 600;
 }
 
-input {
+input,
+select {
   width: 100%;
   padding: 12px;
   border: 1px solid #b9ccc5;
@@ -77,6 +78,17 @@ input {
   margin-bottom: 10px;
   background: white;
   color: #18312e;
+  font: inherit;
+}
+
+select:focus-visible {
+  outline: 3px solid #69bfa9;
+  outline-offset: 3px;
+}
+
+input[readonly] {
+  background: #f3f6f5;
+  color: #647773;
 }
 
 button {
@@ -102,13 +114,23 @@ button:hover:not(:disabled) {
   background: #edf5f1;
 }
 
-.error-message {
+.error-message,
+.success-message {
   padding: 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.error-message {
   background: #fff0ed;
   border: 1px solid #edb8ae;
   color: #922e21;
-  border-radius: 8px;
-  margin-bottom: 20px;
+}
+
+.success-message {
+  border: 1px solid #b8dfcb;
+  background: #eaf7ef;
+  color: #176b53;
 }
 
 .table-scroll {
@@ -143,7 +165,8 @@ td {
   background: #edf1ef;
 }
 
-.status-Approved {
+.status-Approved,
+.status-Matched {
   color: #176b53;
   background: #e1f3e8;
 }
@@ -153,33 +176,13 @@ td {
   background: #fdeae5;
 }
 
-.status-Submitted {
+.status-Submitted,
+.status-PendingMatch {
   color: #805c12;
   background: #fff3d3;
 }
 
-@media (max-width: 600px) {
-  .app-shell {
-    padding: 16px;
-  }
-
-  .login-card,
-  .requests-card {
-    padding: 20px;
-  }
-
-  .login-card {
-    margin: 32px auto;
-  }
-
-  .section-heading {
-    flex-wrap: wrap;
-  }
-
-  h1 {
-    font-size: 24px;
-  }
-}.create-card {
+.create-card {
   margin-bottom: 24px;
 }
 
@@ -202,31 +205,54 @@ td {
   margin-bottom: 12px;
 }
 
-input[readonly] {
-  background: #f3f6f5;
-  color: #647773;
-}
-
-.success-message {
-  margin-bottom: 20px;
-  padding: 16px;
-  border: 1px solid #b8dfcb;
-  border-radius: 8px;
-  background: #eaf7ef;
-  color: #176b53;
-}
-
-@media (max-width: 600px) {
-  .request-fields {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-}
 .request-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+
 .page-navigation {
   margin-bottom: 24px;
+}
+
+.order-line {
+  border: 1px solid #dce5e2;
+  border-radius: 8px;
+  padding: 16px;
+  margin: 0 0 12px;
+  min-width: 0;
+}
+
+.order-line label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 16px;
+  }
+
+  .login-card,
+  .requests-card {
+    padding: 20px;
+  }
+
+  .login-card {
+    margin: 32px auto;
+  }
+
+  .app-header,
+  .section-heading {
+    flex-wrap: wrap;
+  }
+
+  h1 {
+    font-size: 24px;
+  }
+
+  .request-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
