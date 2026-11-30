@@ -179,4 +179,46 @@ td {
   h1 {
     font-size: 24px;
   }
+}.create-card {
+  margin-bottom: 24px;
+}
+
+.create-card h2 {
+  margin-bottom: 8px;
+}
+
+.create-card form {
+  max-width: 640px;
+}
+
+.request-fields {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+}
+
+.request-fields label {
+  display: block;
+  margin-bottom: 12px;
+}
+
+input[readonly] {
+  background: #f3f6f5;
+  color: #647773;
+}
+
+.success-message {
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid #b8dfcb;
+  border-radius: 8px;
+  background: #eaf7ef;
+  color: #176b53;
+}
+
+@media (max-width: 600px) {
+  .request-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
 }
