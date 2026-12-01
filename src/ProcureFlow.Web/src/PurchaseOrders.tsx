@@ -106,6 +106,12 @@ export default function PurchaseOrders({
       setSupplierId('')
       setSelected(order)
       setLines([emptyLine()])
+      requestAnimationFrame(() => {
+  document.getElementById('order-items-panel')?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start',
+  })
+})
       setSuccess(
         `Order #${order.id} created. Add items equal to NZD ${money(order.totalAmount)}.`,
       )
@@ -307,7 +313,7 @@ export default function PurchaseOrders({
                         type="button"
                         className="secondary"
                         onClick={() => open(order.id)}
-                        disabled={busy || selected !== null}
+                        disabled={busy}
                       >
                         View items
                       </button>
@@ -321,7 +327,11 @@ export default function PurchaseOrders({
       </section>
 
       {selected && (
-        <section className="requests-card">
+  <section
+    id="order-items-panel"
+    className="requests-card"
+    style={{ scrollMarginTop: 24 }}
+  >
           <div className="section-heading">
             <h2>Order #{selected.id} items</h2>
             <button
