@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ProcureFlow.Api.Data;
 using ProcureFlow.Api.Models;
 using ProcureFlow.Api.Services;
+using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -31,6 +32,14 @@ builder.Services.AddScoped<PurchaseOrderService>();
 builder.Services.AddScoped<GoodsReceiptService>();
 builder.Services.AddScoped<InvoiceService>();
 builder.Services.AddHttpContextAccessor();
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+
+if (!string.IsNullOrWhiteSpace(keysPath))
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("ProcureFlow")
+        .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+}
 
 var app = builder.Build();
 await IdentitySeeder.SeedRolesAsync(app.Services);
