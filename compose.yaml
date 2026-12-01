@@ -1,0 +1,38 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: procureflow-api:local
+    container_name: procureflow-api-local
+    environment:
+      ConnectionStrings__ProcureFlow: ${ConnectionStrings__ProcureFlow:?Database connection string is required}
+    ports:
+      - "127.0.0.1:5051:8080"
+    volumes:
+      - procureflow-keys:/app/keys
+    networks:
+      - procureflow
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: procureflow-web:local
+    container_name: procureflow-web-local
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      - api
+    networks:
+      - procureflow
+    restart: unless-stopped
+
+volumes:
+  procureflow-keys:
+    external: true
+
+networks:
+  procureflow:
+  
