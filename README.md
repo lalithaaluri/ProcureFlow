@@ -239,3 +239,50 @@ checks on pushes and pull requests to `main`.
 - Add audit history and stronger approval policies.
 - Add production role management.
 - Configure deployment and production authentication settings.
+## Running with Docker
+
+The React frontend runs in Nginx, which forwards `/api/` requests to
+the ASP.NET Core API. The API connects to PostgreSQL on the host machine.
+
+### Requirements
+
+- Docker Desktop running.
+- Host PostgreSQL running with the database and migrations already configured.
+- Containers initially created using `compose.yaml` and a valid
+  `ConnectionStrings__ProcureFlow` environment variable.
+- Existing Docker volume `procureflow-keys` for authentication keys.
+
+### Start existing containers
+
+```powershell
+docker start procureflow-api-local
+docker start procureflow-web-local
+```
+
+Open http://127.0.0.1:8088 and sign in.
+
+### Stop existing containers
+
+```powershell
+docker stop procureflow-web-local procureflow-api-local
+```
+
+### View logs
+
+```powershell
+docker logs --tail 50 procureflow-api-local
+docker logs --tail 50 procureflow-web-local
+```
+
+### Configuration notes
+
+- The API is available locally on http://127.0.0.1:5051.
+- The database remains on the host; it is not included in Compose.
+- Authentication keys persist in the `procureflow-keys` volume.
+- Creating or rebuilding containers with Compose requires the database
+  connection environment variable in the same terminal.
+- Compose commands validate that variable, including `start` and `stop`.
+  The direct Docker commands above restart existing containers without it.
+- Keep database passwords and connection strings out of Git.
+- This configuration is for local use. Public hosting and HTTPS remain
+  to be configured.
