@@ -1,141 +1,241 @@
 # ProcureFlow
 
-A procurement management application built with C#/.NET 10,
-ASP.NET Core, Entity Framework Core and PostgreSQL.
+A procurement workflow application built with ASP.NET Core,
+React, TypeScript and PostgreSQL.
 
-Currently a backend prototype. Frontend, automated tests and
-deployment are planned.
+ProcureFlow covers purchase requests, approvals, supplier management,
+purchase orders, goods receipts and invoice matching.
+
+## Technology
+
+- ASP.NET Core / .NET 10
+- Entity Framework Core and PostgreSQL
+- ASP.NET Core Identity with bearer authentication
+- React, TypeScript and Vite
+- pnpm and ESLint
+- xUnit and ASP.NET Core integration tests
+- GitHub Actions
 
 ## Features
 
-- Purchase requests: create, edit, submit, approve and reject.
-- Supplier management and activation status.
-- Purchase orders with line items and issuing.
-- Goods receipts and delivery summaries.
-- Invoice recording, matching and approval.
-- ASP.NET Core Identity registration and bearer authentication.
-- Role-based permissions.
-- Request ownership checks for editing and submission.
+### Purchase requests
+
+- Create and edit drafts.
+- Submit requests for approval.
+- Approve or reject submitted requests.
+- Restrict Employee editing and submission to their own requests.
+- Allow Admin accounts to manage drafts.
+
+### Suppliers
+
+- View suppliers.
+- Create and edit supplier details.
+- Activate or deactivate suppliers.
+
+### Purchase orders
+
+- Create an order from an approved request.
+- Select an active supplier.
+- Add and edit draft order items.
+- Validate item totals against the approved amount.
+- Issue orders after their items are saved.
+
+### Goods receipts
+
+- Record deliveries against issued order items.
+- Support partial deliveries.
+- Show ordered, received and remaining quantities.
+- Prevent receipts exceeding the remaining quantity.
+
+### Invoices
+
+- Record supplier invoices against issued orders.
+- Allow one invoice per purchase order.
+- Match invoice amounts and currencies against purchase orders.
+- Require complete delivery before matching.
+- Approve matched invoices.
 
 ## Workflow
 
-- Purchase request: Draft → Submitted → Approved or Rejected.
-- Purchase order: Draft → Issued.
-- Invoice: PendingMatch → Matched → Approved.
+1. An Employee creates a purchase request.
+2. The Employee submits the draft.
+3. A Manager or Admin approves or rejects it.
+4. Procurement creates a purchase order for an approved request.
+5. Procurement adds items and issues the order.
+6. Procurement records delivery of the goods.
+7. Finance records the supplier's invoice.
+8. Finance matches the invoice against the order and received goods.
+9. Finance approves the matched invoice.
 
-## Permissions
+Invoice approval does not mean payment has been made.
+Payment processing is not implemented.
 
-| Action | Role |
+## Roles
+
+| Action | Roles |
 | --- | --- |
-| Read records | Any authenticated user |
-| Create, edit and submit requests | Employee or Admin |
-| Approve or reject requests | Manager or Admin |
-| Manage suppliers, orders and receipts | Procurement or Admin |
-| Create, match and approve invoices | Finance or Admin |
+| View procurement records | Any authenticated account |
+| Create purchase requests | Employee, Admin |
+| Edit and submit drafts | Employee for their own requests, Admin |
+| Approve or reject requests | Manager, Admin |
+| Manage suppliers | Procurement, Admin |
+| Create and issue purchase orders | Procurement, Admin |
+| Record goods receipts | Procurement, Admin |
+| Create, match and approve invoices | Finance, Admin |
 
-Employees can edit and submit only their own requests.
-Admin can manage any request. Existing records created before
-ownership was introduced have no owner.
+The API enforces permissions independently of the frontend.
 
-Read access currently covers all records for authenticated users.
-Department restrictions and prevention of self-approval are not
-implemented.
+Authenticated read access is currently shared across procurement
+records. Department-level and ownership-based read filtering are
+not implemented.
 
 ## Project structure
 
-Backend: `src/ProcureFlow.Api`
+- `src/ProcureFlow.Api` — backend API
+- `src/ProcureFlow.Web` — React frontend
+- `tests/ProcureFlow.Api.Tests` — backend tests
+- `.github/workflows` — automated checks
 
-- Controllers: HTTP endpoints and authorization.
-- Contracts: request and response contracts.
-- Services: business rules and database operations.
-- Models: database entities.
-- Data: database context and development role seeding.
-- Migrations: database schema changes.
+## Local requirements
 
-## Local setup
+- .NET 10 SDK
+- Node.js 24
+- pnpm 10
+- PostgreSQL
 
-Requires .NET 10 SDK, PostgreSQL and EF Core 10 CLI tools.
-Run these commands from the repository root using PowerShell.
+## Backend setup
 
-### Restore dependencies
+Create a local PostgreSQL database named `procureflow`.
 
-```powershell
-dotnet restore
-```
-
-Install EF tools if needed:
+From the repository root, configure the connection using .NET
+User Secrets. Replace the placeholders with your local credentials:
 
 ```powershell
-dotnet tool install --global dotnet-ef --version "10.*"
+dotnet user-secrets set "ConnectionStrings:ProcureFlow" "Host=localhost;Port=5432;Database=procureflow;Username=YOUR_USERNAME;Password=YOUR_PASSWORD" --project src/ProcureFlow.Api
 ```
 
-### Configure PostgreSQL
-
-Create a local database named `procureflow`, then configure your
-connection using User Secrets. Replace the example credentials locally.
-
-```powershell
-dotnet user-secrets set "ConnectionStrings:ProcureFlow" "Host=localhost;Port=5432;Database=procureflow;Username=YOUR_USER;Password=YOUR_PASSWORD" --project src/ProcureFlow.Api
-```
-
-### Apply migrations and run
+Apply database migrations:
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet ef database update --project src/ProcureFlow.Api
+```
+
+Run the API:
+
+```powershell
 dotnet run --project src/ProcureFlow.Api --urls http://localhost:5050
 ```
 
-API: http://localhost:5050
+Keep this terminal running.
 
-Development OpenAPI document: http://localhost:5050/openapi/v1.json
+## Development accounts
 
-## Authentication
-
-Register using `POST /api/auth/register` with email and password.
-
-Passwords require at least 10 characters, uppercase, lowercase,
-a digit and a symbol.
-
-Log in using `POST /api/auth/login?useCookies=false`.
-
-Send the returned access token in the request header:
+Register an account through:
 
 ```text
-Authorization: Bearer <accessToken>
+POST /api/auth/register
 ```
 
-Identity bearer tokens are not JWTs.
-New accounts do not automatically receive business roles.
+Registration requires an email and password. The configured password
+policy requires at least ten characters, including uppercase,
+lowercase, a digit and a non-alphanumeric character.
 
-## Development role assignment
+For local development, existing registered accounts can be assigned
+Admin or Employee roles through development configuration.
 
-Register separate Admin and Employee accounts first.
-Stop the API, then run in its terminal:
+In the API terminal, stop the API and set the relevant values:
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = "Development"
-$env:DevelopmentAdmin__Email = Read-Host "Registered Admin email"
-$env:DevelopmentEmployee__Email = Read-Host "Registered Employee email"
+$env:DevelopmentAdmin__Email = "YOUR_REGISTERED_ADMIN_EMAIL"
+$env:DevelopmentEmployee__Email = "YOUR_REGISTERED_EMPLOYEE_EMAIL"
 dotnet run --project src/ProcureFlow.Api --urls http://localhost:5050
 ```
 
-The seeder assigns roles to existing accounts only in Development.
-Log in again after assigning roles.
+Use different accounts for Admin and Employee testing.
+
+Development role assignment is disabled outside the Development
+environment. A production role-management interface is not implemented.
+
+## Frontend setup
+
+Open another terminal:
+
+```powershell
+cd src/ProcureFlow.Web
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open:
+
+```text
+http://localhost:5173
+```
+
+The Vite development server proxies `/api` requests to:
+
+```text
+http://localhost:5050
+```
+
+Both the frontend and API must be running.
+
+## Authentication
+
+Sign in using an existing registered account.
+
+The frontend keeps the access token in memory. Refreshing the browser
+or closing the tab requires signing in again.
+
+ASP.NET Core Identity issues the bearer tokens. They are not JWTs.
 
 ## Verification
 
-Manually tested using PowerShell:
+Run backend tests from the repository root:
 
-- Authenticated reads and anonymous access denial.
-- Supplier changes denied for an account without required roles.
-- Employee request creation, owner editing and submission.
-- Employee approval denied and Admin approval allowed.
+```powershell
+dotnet test tests/ProcureFlow.Api.Tests
+```
+
+Run frontend checks:
+
+```powershell
+cd src/ProcureFlow.Web
+pnpm lint
+pnpm build
+```
+
+The backend test suite includes purchase request ownership and
+HTTP authentication/authorization checks.
+
+The main procurement workflow has also been checked manually.
+Automated coverage of the complete order, delivery and invoice
+workflow remains a next step.
+
+## Continuous integration
+
+GitHub Actions runs backend build/tests and frontend build/lint
+checks on pushes and pull requests to `main`.
+
+## Current limitations
+
+- NZD is the only supported currency.
+- One purchase order per purchase request.
+- One invoice per purchase order.
+- Order item totals must equal the approved request amount.
+- Issued order items cannot be edited.
+- Invoice matching requires all order items to be fully received.
+- No payment processing, supplier portal or automatic invoice generation.
+- No approval audit history or self-approval prevention.
+- No AI features implemented.
+- Production deployment remains to be configured.
 
 ## Next steps
 
-- Test ownership with two separate Employee accounts.
-- Add automated API integration tests.
-- Build the frontend.
-- Add CI and deployment.
-- Extend approval policies, audit history and role management.
+- Expand automated workflow tests.
+- Improve visibility of success and error messages.
+- Add audit history and stronger approval policies.
+- Add production role management.
+- Configure deployment and production authentication settings.
