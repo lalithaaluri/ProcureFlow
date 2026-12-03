@@ -40,8 +40,13 @@ if (!string.IsNullOrWhiteSpace(keysPath))
         .SetApplicationName("ProcureFlow")
         .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 }
-
+builder.Services.AddHttpClient<GeminiService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(45);
+});
 var app = builder.Build();
+
+
 await IdentitySeeder.SeedRolesAsync(app.Services);
 
 if (app.Environment.IsDevelopment())

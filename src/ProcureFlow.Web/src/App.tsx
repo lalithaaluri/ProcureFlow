@@ -6,6 +6,7 @@ import GoodsReceipts from './GoodsReceipts'
 import Invoices from './Invoices'
 import { workflowApi as api, errorText, money } from './workflowApi'
 import './App.css'
+import AiAssistant from './AiAssistant'
 
 type Page = 'requests' | 'suppliers' | 'orders' | 'receipts' | 'invoices'
 
@@ -314,6 +315,20 @@ function App() {
             ))}
           </nav>
         )}
+        {token && currentUser && (
+  <AiAssistant
+    key={currentUser.id}
+    token={token}
+    userId={currentUser.id}
+    canReviewRequests={
+      isAdmin ||
+      currentUser.roles.some((role) =>
+        ['Manager', 'Procurement', 'Finance'].includes(role),
+      )
+    }
+    canFinance={canFinance}
+  />
+)}
 
         {error && <div className="error-message" role="alert">{error}</div>}
         {success && <div className="success-message" role="status">{success}</div>}

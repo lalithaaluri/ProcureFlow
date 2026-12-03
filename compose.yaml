@@ -7,6 +7,8 @@ services:
     container_name: procureflow-api-local
     environment:
       ConnectionStrings__ProcureFlow: ${ConnectionStrings__ProcureFlow:?Database connection string is required}
+      Gemini__ApiKey: ${Gemini__ApiKey:-}
+      Gemini__Model: gemini-3.5-flash-lite
     ports:
       - "127.0.0.1:5051:8080"
     volumes:
@@ -35,4 +37,3 @@ volumes:
 
 networks:
   procureflow:
-  
