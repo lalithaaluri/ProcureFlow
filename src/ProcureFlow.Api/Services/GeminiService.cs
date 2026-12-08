@@ -115,9 +115,47 @@ public class GeminiService
                     "The AI provider rejected access. Check the server API key and project eligibility.");
 
             if (!response.IsSuccessStatusCode)
-                throw new InvalidOperationException(
-                    $"AI provider returned HTTP {(int)response.StatusCode}. Check the configured model and provider availability.");
+{
+    var providerStatus = "UNKNOWN";
+    var providerReason = "NOT_PROVIDED";
 
+    try
+    {
+        var body = await response.Content.ReadAsStringAsync(
+            cancellationToken);
+
+        using var errorJson = JsonDocument.Parse(body);
+
+        if (errorJson.RootElement.TryGetProperty("error", out var error))
+        {
+            if (error.TryGetProperty("status", out var status))
+                providerStatus = status.GetString() ?? "UNKNOWN";
+
+            if (error.TryGetProperty("details", out var details)
+                && details.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var detail in details.EnumerateArray())
+                {
+                    if (detail.TryGetProperty("reason", out var errorReason))
+                        providerReason =
+                            errorReason.GetString() ?? "NOT_PROVIDED";
+                }
+            }
+        }
+    }
+    catch (JsonException)
+    {
+        providerStatus = "UNREADABLE_ERROR";
+    }
+
+    Console.WriteLine(
+        $"Gemini failure: HTTP {(int)response.StatusCode}; " +
+        $"status={providerStatus}; reason={providerReason}");
+
+    throw new InvalidOperationException(
+        $"AI provider returned HTTP {(int)response.StatusCode}. " +
+        "Check the server logs.");
+}
             try
             {
                 using var json = await JsonDocument.ParseAsync(
